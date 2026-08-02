@@ -1,4 +1,5 @@
 # Mini RAG App
+### Project Video: https://drive.google.com/file/d/19y1GB8OHxjgiEwCreOuBVBjDNYgjVPxM/view?usp=sharing
 
 Mini RAG App is a FastAPI project that builds a simple Retrieval-Augmented Generation pipeline.
 It uploads documents, splits them into chunks, creates embeddings, stores vectors in Qdrant, and uses the retrieved context to answer user questions with an LLM.
