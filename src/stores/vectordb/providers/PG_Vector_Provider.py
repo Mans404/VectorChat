@@ -279,9 +279,10 @@ class PG_Vector_Provider(VectorDB_Interface):
                 SELECT {PgVectorTableSchema.ID.value},
                        {PgVectorTableSchema.TEXT.value},
                        {PgVectorTableSchema.METADATA.value},
-                       1 - ({PgVectorTableSchema.VECTOR.value} <-> :vector) AS score
+                       {PgVectorTableSchema.CHUNK_ID.value},
+                       1 - ({PgVectorTableSchema.VECTOR.value} <=> :vector) AS score
                 FROM {self.pgvector_table_prefix + collection_name}
-                ORDER BY {PgVectorTableSchema.VECTOR.value} <-> :vector
+                ORDER BY {PgVectorTableSchema.VECTOR.value} <=> :vector
                 LIMIT :top_k
                 """)
                 result = await connection.execute(search_sql, {"vector": vector_str, "top_k": top_k})
@@ -289,6 +290,7 @@ class PG_Vector_Provider(VectorDB_Interface):
                 return [
                     {
                         "score": record.score,
+                        "chunk_id": record[PgVectorTableSchema.CHUNK_ID.value],
                         "payload": {
                             "text": record[PgVectorTableSchema.TEXT.value],
                             "metadata": record[PgVectorTableSchema.METADATA.value],

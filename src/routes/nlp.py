@@ -179,7 +179,9 @@ async def search_index(request: Request, project_id: int, search_request: Search
             "results": [
                 {
                     "score": r["score"],
+                    "chunk_id": r.get("chunk_id"),
                     "text": r["payload"].get("text") if r["payload"] else None,
+                    "metadata": r["payload"].get("metadata") if r["payload"] else None,
                 }
                 for r in results
             ]

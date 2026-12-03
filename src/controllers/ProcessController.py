@@ -47,10 +47,15 @@ class ProcessController(BaseController):
     def process_file_content(self, file_content: list, file_id: str,
                             chunk_size: int=100, overlap_size: int=20):
 
+        if overlap_size >= chunk_size:
+            overlap_size = max(0, chunk_size // 5)
+
         text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=overlap_size,
             length_function=len,
+            # paragraph -> line -> sentence (English + Arabic) -> clause -> word
+            separators=["\n\n", "\n", ". ", "؟ ", "! ", "? ", "؛ ", "، ", ", ", " ", ""],
         )
 
         file_content_texts = [

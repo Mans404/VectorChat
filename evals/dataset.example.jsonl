@@ -1,0 +1,2 @@
+{"question": "REPLACE: a question about your document", "answerable": true, "gold_keys": ["short unique phrase from the right passage"], "gold_answer": "REPLACE: the correct answer, written by you"}
+{"question": "REPLACE: a question the document does NOT answer", "answerable": false, "gold_keys": [], "gold_answer": null}

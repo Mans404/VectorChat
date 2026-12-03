@@ -14,7 +14,11 @@ import asyncio
 #   - Too high → many queries return no results (over-filtering)
 #   - Too low  → unrelated chunks pollute the context (under-filtering)
 # 0.20 is a reasonable starting point for cosine similarity.
+# Overridable with the RETRIEVAL_SCORE_THRESHOLD env var (see helpers/config.py).
 RETRIEVAL_SCORE_THRESHOLD = 0.20
+EMBED_BATCH_SIZE = 64
+NO_CONTEXT_ANSWER = "I could not find relevant information in the uploaded documents."
+FETCH_K_FLOOR = 20   # fetch a wider candidate set, then filter and cut to top_k
 
 
 class NLPController(BaseController):
@@ -59,13 +63,16 @@ class NLPController(BaseController):
         # distinct vector record even when the text content is identical.
         record_ids = [chunk.chunk_id for chunk in chunks]
 
-        vectors = [
-            self.embedding_client.embed_text(
-                text=chunk,
-                document_type=Document_Type.DOCUMENT.value
+        vectors = []
+        for i in range(0, len(texts), EMBED_BATCH_SIZE):
+            batch = texts[i:i + EMBED_BATCH_SIZE]
+            batch_vectors = self.embedding_client.embed_batch(
+                batch, document_type=Document_Type.DOCUMENT.value
             )
-            for chunk in texts
-        ]
+            if not batch_vectors or len(batch_vectors) != len(batch):
+                self.logger.error("Embedding batch failed at offset %d", i)
+                return False
+            vectors.extend(batch_vectors)
 
         await self.vectordb_client.insert_many_data(
             collection_name=collection_name,
@@ -83,7 +90,10 @@ class NLPController(BaseController):
 
         return True
 
-    async def search_vector_db_collection(self, project: Project, text: str, top_k: int = 5):
+    async def search_vector_db_collection(self, project: Project, text: str, top_k: int = 5,
+                                          score_threshold: float = None):
+        if score_threshold is None:
+            score_threshold = getattr(self.app_settings, "RETRIEVAL_SCORE_THRESHOLD", RETRIEVAL_SCORE_THRESHOLD)
         collection_name = self.create_collection_name(project_id=project.project_id)
 
         text_vector = self.embedding_client.embed_text(
@@ -97,7 +107,7 @@ class NLPController(BaseController):
         search_results = await self.vectordb_client.search_by_vector(
             collection_name=collection_name,
             vector=text_vector,
-            top_k=top_k,
+            top_k=max(top_k, FETCH_K_FLOOR),
         )
 
         if not search_results:
@@ -118,12 +128,12 @@ class NLPController(BaseController):
         # Qdrant and PG Vector providers.
         filtered_results = [
             r for r in search_results
-            if r["score"] >= RETRIEVAL_SCORE_THRESHOLD
+            if r["score"] >= score_threshold
         ]
 
         if not filtered_results:
             self.logger.warning(
-                f"No results above score threshold {RETRIEVAL_SCORE_THRESHOLD} "
+                f"No results above score threshold {score_threshold} "
                 f"for query in collection '{collection_name}'. "
                 f"Best score was {max(r['score'] for r in search_results):.4f}."
             )
@@ -154,7 +164,8 @@ class NLPController(BaseController):
                 f"This may indicate duplicate chunks in the collection."
             )
 
-        return deduplicated_results
+        deduplicated_results.sort(key=lambda r: r["score"], reverse=True)
+        return deduplicated_results[:top_k]
 
     # -------------------------------------------------------------------------
     # RAG pipeline
@@ -179,7 +190,8 @@ class NLPController(BaseController):
             top_k=top_k,
         )
         if not retrieved_docs:
-            return None, None, chat_history
+            # Nothing relevant found: answer honestly instead of failing with an error.
+            return NO_CONTEXT_ANSWER, None, chat_history
 
         # step 2: load and validate required templates
         system_prompt = self.template_parser.get("rag", "system_prompt")

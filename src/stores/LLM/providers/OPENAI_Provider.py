@@ -36,7 +36,7 @@ class OPENAI_Provider(LLM_Interface):
     def process_text(self, text: str) -> str:
         return text[0:self.default_input_max_tokens].strip()
     async def generate_text(self, prompt: str, max_out_tokens: int = None,
-                        chat_history: list=[],
+                        chat_history: list = None,
                         temperature: float = None,
                          ) -> str:
         #if it is embedding model.
@@ -48,8 +48,9 @@ class OPENAI_Provider(LLM_Interface):
             self.logger.error("Generation model for OpenAI was not set")
             return None
         
-        max_out_tokens = max_out_tokens if max_out_tokens else self.default_output_max_tokens
-        temperature = temperature if temperature else self.default_temperature
+        chat_history = list(chat_history) if chat_history else []
+        max_out_tokens = max_out_tokens if max_out_tokens is not None else self.default_output_max_tokens
+        temperature = temperature if temperature is not None else self.default_temperature
     
         chat_history.append(
             self.construct_prompt(prompt = prompt, role = OpenAI_Enums.USER.value)
@@ -92,6 +93,18 @@ class OPENAI_Provider(LLM_Interface):
         
         return [embedding for embedding in response.data[0].embedding]
     
+    def embed_batch(self, texts: List[str], document_type: str = None) -> List[List[float]]:
+        """Embed many texts in one API call. Returns one vector per input, in order."""
+        if not self.client or not self.embedding_model_name:
+            self.logger.error("OpenAI embedding client/model was not set")
+            return None
+        response = self.client.embeddings.create(model=self.embedding_model_name, input=texts)
+        if not response or len(response.data) != len(texts):
+            self.logger.error("Error while embedding batch with OpenAI model")
+            return None
+        data = sorted(response.data, key=lambda d: d.index)
+        return [list(d.embedding) for d in data]
+
     def construct_prompt(self, prompt: str, role: str) -> dict:
         return {
             "role" : role,

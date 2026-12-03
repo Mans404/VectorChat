@@ -36,7 +36,7 @@ class Cohere_Provider(LLM_Interface):
     
 
     def generate_text(self, prompt: str, max_out_tokens: int = None,
-                        chat_history: list=[],
+                        chat_history: list = None,
                         temperature: float = None,
                          ) -> str:
         #if it is embedding model.
@@ -48,13 +48,16 @@ class Cohere_Provider(LLM_Interface):
             self.logger.error("Generation model for Cohere was not set")
             return None
         
-        max_out_tokens = max_out_tokens if max_out_tokens else self.default_output_max_tokens
-        temperature = temperature if temperature else self.default_temperature
+        chat_history = list(chat_history) if chat_history else []
+        max_out_tokens = max_out_tokens if max_out_tokens is not None else self.default_output_max_tokens
+        temperature = temperature if temperature is not None else self.default_temperature
         
         response = self.client.chat(
             model = self.generation_model_name,
             chat_history=chat_history,
-            message=self.process_text(prompt),)
+            message=prompt,
+            max_tokens=max_out_tokens,
+            temperature=temperature,)
         
         if not response or not response.text:
             self.logger.error("No response from Cohere API")
@@ -65,7 +68,8 @@ class Cohere_Provider(LLM_Interface):
         if not self.client:
             self.logger.error("Cohere client was not set")
             return None
-        if isinstance(text, list):
+        single = isinstance(text, str)
+        if single:
             text = [text]
         
         if not self.embedding_model_name:
@@ -84,7 +88,11 @@ class Cohere_Provider(LLM_Interface):
             self.logger.error("No embedding response from Cohere API")
             return None
 
-        return [embedding for embedding in response.embeddings.float]
+        vectors = [list(e) for e in response.embeddings.float]
+        return vectors[0] if single else vectors
+
+    def embed_batch(self, texts: List[str], document_type: str = None):
+        return self.embed_text(list(texts), document_type=document_type)
         
     def construct_prompt(self, prompt, role):
         return {

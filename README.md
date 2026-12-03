@@ -2,12 +2,12 @@
 ### Project Video: https://drive.google.com/file/d/19y1GB8OHxjgiEwCreOuBVBjDNYgjVPxM/view?usp=sharing
 
 Mini RAG App is a FastAPI project that builds a simple Retrieval-Augmented Generation pipeline.
-It uploads documents, splits them into chunks, creates embeddings, stores vectors in Qdrant, and uses the retrieved context to answer user questions with an LLM.
+It uploads documents, splits them into chunks, creates embeddings, stores vectors in PostgreSQL (pgvector, default) or Qdrant, and uses the retrieved context to answer user questions with an LLM.
 
 ## What this project does
 
 - Uploads text and PDF files for each project
-- Stores file metadata in MongoDB
+- Stores file and chunk metadata in PostgreSQL
 - Splits documents into smaller chunks
 - Generates embeddings for each chunk
 - Saves vectors in Qdrant
@@ -64,8 +64,7 @@ It embeds the question, finds the most relevant chunks, builds a prompt from the
 ## Tech stack
 
 - FastAPI
-- MongoDB with Motor
-- Qdrant vector database
+- PostgreSQL (SQLAlchemy + asyncpg) with pgvector, or Qdrant
 - OpenAI and Cohere SDKs
 - LangChain loaders and text splitters
 - PyMuPDF for PDF reading
@@ -144,5 +143,7 @@ If you want to explain the project in a few words, use this flow:
 ## Notes
 
 - The project supports both text and PDF documents.
-- Chunk size and overlap can be adjusted during processing.
+- Chunk size and overlap can be adjusted during processing (defaults: 800 / 150 characters).
+- Retrieval fetches a wider candidate set, filters by cosine similarity (`RETRIEVAL_SCORE_THRESHOLD`), removes duplicates and returns `top_k` (default 5).
+- Retrieval evals live in `evals/` (see `evals/README.md`); metric unit tests: `python -m unittest discover -s tests`.
 - The answer generation step uses retrieved context, so it behaves like a classic RAG app.

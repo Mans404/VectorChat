@@ -187,6 +187,7 @@ class QdrantDB(VectorDB_Interface):
         return [
             {
                 "score": r.score,
+                "chunk_id": r.id,
                 "payload": {
                     "text": r.payload.get("text", ""),
                     "metadata": r.payload.get("metadata"),
