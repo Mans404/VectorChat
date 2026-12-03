@@ -6,11 +6,19 @@ from stores.vectordb.VectorDB_Provider_Factory import VectorDB_Provider_Factory
 from stores.LLM.templates.template_parser import TemplateParser
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
+from fastapi.middleware.cors import CORSMiddleware
 
 # Import Metrics setup
 from utils.metrics import setup_metrics
 
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],   # مؤقتًا أثناء التطوير
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 setup_metrics(app)
 

@@ -13,8 +13,8 @@ import asyncio
 # to the generation step. Tune this value for your embedding model:
 #   - Too high → many queries return no results (over-filtering)
 #   - Too low  → unrelated chunks pollute the context (under-filtering)
-# 0.70 is a reasonable starting point for cosine similarity.
-RETRIEVAL_SCORE_THRESHOLD = 0.40
+# 0.20 is a reasonable starting point for cosine similarity.
+RETRIEVAL_SCORE_THRESHOLD = 0.20
 
 
 class NLPController(BaseController):
