@@ -1,10 +1,16 @@
 """Pure retrieval/answer metrics. No network, no DB: easy to unit test."""
+import os
 import re
+import sys
 from typing import List, Optional
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "utils"))
+from arabic import normalize_arabic  # noqa: E402
 
 
 def normalize(text: str) -> str:
-    return re.sub(r"\s+", " ", (text or "")).strip().lower()
+    # aggressive Arabic folding so spelling variants (hamza, ة/ه, ى/ي, tashkeel) do not cause false misses
+    return re.sub(r"\s+", " ", normalize_arabic(text or "", aggressive=True)).strip().lower()
 
 
 def first_hit_rank(retrieved_texts: List[str], gold_keys: List[str]) -> Optional[int]:
@@ -32,6 +38,78 @@ def key_recall_at_k(retrieved_texts: List[str], gold_keys: List[str], k: int) ->
         return 0.0
     joined = " ".join(normalize(t) for t in retrieved_texts[:k])
     return sum(1 for key in keys if key in joined) / len(keys)
+
+
+
+def normalize_heading(heading: str) -> str:
+    """'التعلّم العميق / التقييم' -> 'التعلم العميق/التقييم' (Arabic-folded, no spaces around '/')."""
+    if not heading:
+        return ""
+    parts = [normalize_arabic(p, aggressive=True).strip() for p in str(heading).split("/")]
+    return "/".join(p for p in parts if p)
+
+
+def heading_match(retrieved: Optional[str], expected: Optional[str], tolerant: bool = False) -> bool:
+    """Does a retrieved chunk's heading path point at the expected section?
+
+    tolerant=False: the whole path must match after normalization.
+    tolerant=True : also accept a parent/child relationship ('مصر / التاريخ' vs 'مصر / التاريخ / العصور الوسطى'),
+                    which is how a near-miss shows up when a section was split into sub-sections.
+    """
+    r, e = normalize_heading(retrieved), normalize_heading(expected)
+    if not r or not e:
+        return False
+    if r == e:
+        return True
+    if not tolerant:
+        return False
+    return r.startswith(e + "/") or e.startswith(r + "/")
+
+
+def heading_rank(retrieved_headings: List[Optional[str]], expected: Optional[str],
+                 k: Optional[int] = None, tolerant: bool = False) -> Optional[int]:
+    """1-based rank of the first result whose heading is in the expected section, else None."""
+    for i, h in enumerate(retrieved_headings, start=1):
+        if k is not None and i > k:
+            break
+        if heading_match(h, expected, tolerant=tolerant):
+            return i
+    return None
+
+
+def threshold_sweep(rows: List[dict], lo: float = 0.20, hi: float = 0.60, step: float = 0.02) -> List[dict]:
+    """What each candidate RETRIEVAL_SCORE_THRESHOLD would keep.
+
+    rows: dicts with 'answerable' (bool), 'hit_score' (score of the best result from the right section,
+    or None when that section was not returned) and 'top_score' (best score of any result, None for no
+    results). A threshold keeps an answerable question when the right section scored at least that much,
+    and keeps junk when an unanswerable question's best result did.
+    """
+    ans = [r for r in rows if r["answerable"]]
+    unans = [r for r in rows if not r["answerable"]]
+    out = []
+    steps = int(round((hi - lo) / step)) + 1
+    for i in range(steps):
+        t = round(lo + i * step, 2)   # integer stepping: 0.1 + 0.2 must not become 0.30000000000000004
+        hits = sum(1 for r in ans if r["hit_score"] is not None and r["hit_score"] >= t - 1e-9)
+        junk = sum(1 for r in unans if r["top_score"] is not None and r["top_score"] >= t - 1e-9)
+        out.append({
+            "threshold": t,
+            "hits_kept": hits,
+            "junk_kept": junk,
+            "n_answerable": len(ans),
+            "n_unanswerable": len(unans),
+            "margin": round(hits / len(ans) - junk / len(unans), 4) if ans and unans else None,
+        })
+    return out
+
+
+def best_threshold(sweep: List[dict]):
+    """Candidate with the best (hits kept - junk kept); ties go to the lowest threshold, which keeps more."""
+    usable = [c for c in sweep if c["margin"] is not None]
+    if not usable:
+        return None
+    return max(usable, key=lambda c: (c["margin"], -c["threshold"]))
 
 
 def summarize(rows: List[dict], ks=(1, 3, 5, 10)) -> dict:

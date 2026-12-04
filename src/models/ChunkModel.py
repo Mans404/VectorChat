@@ -53,6 +53,7 @@ class ChunkModel(BaseDataModel):
             query = (
                 select(DataChunk)
                 .where(DataChunk.chunk_project_id == project_id)
+                .order_by(DataChunk.chunk_id)
                 .offset(offset)
                 .limit(page_size)
             )

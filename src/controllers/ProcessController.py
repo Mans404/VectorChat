@@ -3,7 +3,8 @@ from .ProjectController import ProjectController
 import os
 from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyMuPDFLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
+from .chunking import chunk_text_structured
 from models import ProcessingEnum
 
 class ProcessController(BaseController):
@@ -45,36 +46,14 @@ class ProcessController(BaseController):
         return None
 
     def process_file_content(self, file_content: list, file_id: str,
-                            chunk_size: int=100, overlap_size: int=20):
-
-        if overlap_size >= chunk_size:
-            overlap_size = max(0, chunk_size // 5)
-
-        text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=overlap_size,
-            length_function=len,
-            # paragraph -> line -> sentence (English + Arabic) -> clause -> word
-            separators=["\n\n", "\n", ". ", "؟ ", "! ", "? ", "؛ ", "، ", ", ", " ", ""],
-        )
-
-        file_content_texts = [
-            rec.page_content
-            for rec in file_content
-        ]
-
-        file_content_metadata = [
-            rec.metadata
-            for rec in file_content
-        ]
-
-        chunks = text_splitter.create_documents(
-            file_content_texts,
-            metadatas=file_content_metadata
-        )
-
+                            chunk_size: int=800, overlap_size: int=150):
+        """Structure-aware chunking (see controllers/chunking.py). Returns Document-like objects
+        with page_content and metadata (original metadata + 'heading')."""
+        chunks = []
+        for rec in file_content:
+            for text, heading in chunk_text_structured(rec.page_content, chunk_size, overlap_size):
+                metadata = dict(rec.metadata or {})
+                if heading:
+                    metadata["heading"] = heading
+                chunks.append(Document(page_content=text, metadata=metadata))
         return chunks
-
-
-    
-

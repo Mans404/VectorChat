@@ -14,7 +14,12 @@ retrieved_doc_prompt = Template("\n".join([
 ]))
 
 """ Footer prompt for RAG """
-footer_template = "\n".join([
+footer_template = Template("\n".join([
     "بناءً على المستندات المسترجعة أعلاه، يرجى الإجابة على السؤال التالي:",
-    "الإجابة:",
-])
+    "## السؤال:",
+    "${query}",
+    "## الإجابة:",
+]))
+
+""" Returned when no relevant chunk is found """
+no_context_answer = "لم أجد معلومات ذات صلة بسؤالك في المستندات المرفوعة."

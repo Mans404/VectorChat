@@ -1,0 +1,6 @@
+time,commit,label,notes,project_id,top_k,n_answerable,n_unanswerable,hit@1,hit@3,hit@5,mrr,correct_empty_on_unanswerable,wrongly_empty_on_answerable,hit@3_parent_or_child
+2026-12-04 13:52,b55c421,batch2.1_800_150,,3,5,26,4,0.7692,0.8462,0.9231,0.825,0.0,0.0,0.8846
+2026-12-04 14:05,b55c421,batch2.1_scores,,3,5,26,4,0.7692,0.8462,0.9231,0.825,0.0,0.0,0.8846
+2026-12-04 14:24,b55c421,batch4_1_hybrid_on,,3,5,26,4,0.7308,0.8077,0.8077,0.7628,0.75,0.1154,0.8462
+2026-12-04 14:51,b55c421,batch4_2_gate,,3,5,26,4,0.8846,0.9615,1.0,0.9308,0.75,0.0,1.0
+2026-12-04 14:57,b55c421,heldout20,,3,5,15,5,0.9333,1.0,1.0,0.9667,0.6,0.0,1.0

@@ -20,3 +20,6 @@ footer_template = Template("\n".join([
     "${query}",                         
     "## Answer:"
 ]))
+
+""" Returned when no relevant chunk is found """
+no_context_answer = "I could not find relevant information in the uploaded documents."

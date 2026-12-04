@@ -8,8 +8,10 @@ from .schemes.nlp import PushRequest, SearchRequest
 from models.ProjectModel import ProjectModel
 from models.ChunkModel import ChunkModel
 from controllers.NLPController import NLPController
+from controllers.lexical import LEXICAL_CACHE
 from models.enums.ResponseEnums import ResponseSignal
 from tqdm.auto import tqdm
+from utils.arabic import is_arabic_text
 
 nlp_router = APIRouter(
     prefix="/api/v1/nlp",
@@ -96,6 +98,9 @@ async def index_data(request: Request, project_id: int, push_request: PushReques
         pbar.update(len(chunks))
         inserted_items_count += len(chunks)
 
+    # vectors were rewritten for this project: drop the cached lexical index so the next search rebuilds
+    LEXICAL_CACHE.clear(project.project_id)
+
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={
@@ -135,11 +140,17 @@ async def search_index(request: Request, project_id: int, search_request: Search
     )
     project = await project_model.get_project_or_create_one(project_id=project_id)
 
+    # chunk_model enables hybrid retrieval (dense + BM25 over the project's chunks)
+    chunk_model = await ChunkModel.create_instance(
+        db_client=request.app.db_client,
+    )
+
     nlp_controller = NLPController(
         vectordb_client=request.app.vectordb_client,
         generation_client=request.app.generation_client,
         embedding_client=request.app.embedding_client,
         template_parser=request.app.template_parser,
+        chunk_model=chunk_model,
     )
 
     try:
@@ -179,6 +190,10 @@ async def search_index(request: Request, project_id: int, search_request: Search
             "results": [
                 {
                     "score": r["score"],
+                    # "score" is the cosine similarity for a dense result and the BM25 score for a
+                    # lexical rescue; the two components are reported separately so both are readable
+                    "dense_score": r.get("dense_score"),
+                    "lexical_score": r.get("lexical_score"),
                     "chunk_id": r.get("chunk_id"),
                     "text": r["payload"].get("text") if r["payload"] else None,
                     "metadata": r["payload"].get("metadata") if r["payload"] else None,
@@ -196,11 +211,16 @@ async def answer_query(request: Request, project_id: int, search_request: Search
     )
     project = await project_model.get_project_or_create_one(project_id=project_id)
 
+    chunk_model = await ChunkModel.create_instance(
+        db_client=request.app.db_client,
+    )
+
     nlp_controller = NLPController(
         vectordb_client=request.app.vectordb_client,
         generation_client=request.app.generation_client,
         embedding_client=request.app.embedding_client,
         template_parser=request.app.template_parser,
+        chunk_model=chunk_model,
     )
 
     answer, full_prompt, chat_history = await nlp_controller.answer_query_with_generation(
@@ -208,6 +228,11 @@ async def answer_query(request: Request, project_id: int, search_request: Search
         query=search_request.text,
         top_k=search_request.top_k,
     )
+
+    # No-context refusal (full_prompt is None): reply in Arabic when the question is Arabic,
+    # whatever DEFAULT_LANG / PRIMARY_LANG are set to.
+    if answer is not None and full_prompt is None and is_arabic_text(search_request.text):
+        answer = request.app.template_parser.get("rag", "no_context_answer", language="ar") or answer
 
     # FIX: `not answer` is True for empty string "" as well as None,
     # which would incorrectly reject a valid (but empty-looking) answer.

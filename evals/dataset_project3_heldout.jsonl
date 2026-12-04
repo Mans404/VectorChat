@@ -1,0 +1,20 @@
+{"question": "من هم الفائزون بجائزة نوبل في الفيزياء عام 2024 عن أعمال الشبكات العصبية؟", "answerable": true, "expected_heading": "ذكاء اصطناعي / التاريخ / جائزتا نوبل 2024", "gold_answer": "جون هوبفيلد وجيفري هينتون"}
+{"question": "إيه اللي حصل لسوق أجهزة ليسب سنة 1987؟", "answerable": true, "expected_heading": "ذكاء اصطناعي / التاريخ / النظم الخبيرة والشتاء الثاني", "gold_answer": "انهار، وأدخل المجال في انتكاسة ثانية أطول من الأولى"}
+{"question": "إزاي وصف نيك بوستروم الذكاء الفائق؟", "answerable": true, "expected_heading": "ذكاء اصطناعي / أنواع الذكاء الاصطناعي / الذكاء الاصطناعي الفائق", "gold_answer": "ذكاء يفوق أفضل العقول البشرية في كل مجال تقريبًا"}
+{"question": "مصر بتحدها كام دولة، وطول حدودها مع ليبيا كام؟", "answerable": true, "expected_heading": "مصر / جغرافيا / الحدود", "gold_answer": "4 دول، وطول الحدود مع ليبيا 1115 كم"}
+{"question": "من الذي أسس الدولة البطلمية في مصر وما هي عاصمتها؟", "answerable": true, "expected_heading": "مصر / التاريخ / العصر البطلمي", "gold_answer": "بطليموس الأول، والعاصمة الإسكندرية"}
+{"question": "إمتى أنهى قسطنطين اضطهاد المسيحيين في مصر؟", "answerable": true, "expected_heading": "مصر / خصائص السكان / الدين", "gold_answer": "بمرسوم ميلانو عام 313"}
+{"question": "إمتى اتأسست شركة مصر للطيران؟", "answerable": true, "expected_heading": "مصر / النقل والمواصلات / النقل الجوي", "gold_answer": "7 مايو 1932"}
+{"question": "عيد تحرير سيناء بيبقى في أنهي يوم؟", "answerable": true, "expected_heading": "مصر / الأعياد الوطنية والمناسبات / الأعياد الوطنية", "gold_answer": "25 أبريل"}
+{"question": "من أين يخرج النيل من بحيرة فيكتوريا وماذا يسمى هذا الجزء من النهر؟", "answerable": true, "expected_heading": "نهر النيل / المسار حتى المصب / في أوغندة", "gold_answer": "من شلالات ريبون قرب جينجا، ويسمى نيل فيكتوريا"}
+{"question": "كام نسبة مياه النيل اللي بييجي من نهر عطبرة؟", "answerable": true, "expected_heading": "نهر النيل / روافد النيل / المنابع الأثيوبية / نهر عطبرة", "gold_answer": "حوالي 13%، وترتفع إلى 22% وقت الفيضان"}
+{"question": "لماذا سُمّيت مدينة الفسطاط بهذا الاسم؟", "answerable": true, "expected_heading": "القاهرة / التاريخ / العصور الوسطى / الفسطاط", "gold_answer": "نسبة إلى خيمة عمرو بن العاص"}
+{"question": "الخديوي إسماعيل اتولى حكم مصر إمتى؟", "answerable": true, "expected_heading": "القاهرة / التاريخ / العصر الحديث / عصر الخديوي إسماعيل", "gold_answer": "18 يناير 1863"}
+{"question": "القاهرة بتتخطى المؤشرات الدولية لتلوث الهواء بقد إيه؟", "answerable": true, "expected_heading": "القاهرة / مشاكل المدينة / التلوث", "gold_answer": "7 مرات"}
+{"question": "على نموذج أنهي مدينة اتبنى الجزء الغربي من القاهرة؟", "answerable": true, "expected_heading": "القاهرة / الجغرافيا والسكان / الموقع", "gold_answer": "باريس"}
+{"question": "ما أبرز المتاحف الموجودة في المدن المصرية؟", "answerable": true, "expected_heading": "مصر / الاقتصاد / السياحة / المتاحف", "gold_answer": "المتحف المصري والمتحف المصري الكبير ومتحف الفن الإسلامي وغيرها"}
+{"question": "ما هي عاصمة كندا؟", "answerable": false, "expected_heading": null, "gold_answer": null}
+{"question": "مين فاز بكأس العالم 2022؟", "answerable": false, "expected_heading": null, "gold_answer": null}
+{"question": "إزاي أصلّح بطارية الموبايل لو بتفضى بسرعة؟", "answerable": false, "expected_heading": null, "gold_answer": null}
+{"question": "كم عدد سكان مدينة نيويورك؟", "answerable": false, "expected_heading": null, "gold_answer": null}
+{"question": "إيه أحسن مطعم كشري في وسط البلد؟", "answerable": false, "expected_heading": null, "gold_answer": null}

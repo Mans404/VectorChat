@@ -5,6 +5,7 @@ from helpers.config import get_settings, Settings
 from controllers.ProcessController import ProcessController
 from controllers.DataController import DataController
 from controllers.NLPController import NLPController
+from controllers.lexical import LEXICAL_CACHE
 import aiofiles
 from models import ResponseSignal
 import logging
@@ -215,6 +216,9 @@ async def process_endpoint(request: Request, project_id: int, process_request: P
 
         no_records += await chunk_model.insert_many_chunks(chunks=file_chunks_records)
         no_files += 1
+
+    # the project's chunk texts changed: drop the cached lexical (BM25) index for it
+    LEXICAL_CACHE.clear(project.project_id)
 
     return JSONResponse(
         content={

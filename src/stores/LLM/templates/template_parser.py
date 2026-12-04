@@ -10,11 +10,15 @@ class TemplateParser:
         language_dir_path = os.path.join(self.current_path, "locales", language)
         if language and os.path.isdir(language_dir_path):  # isdir, not isfile
             self.language = language
-    def get(self, group: str, key: str, vars: dict = None):
+    def get(self, group: str, key: str, vars: dict = None, language: str = None):
         if not group or not key:
             return None
-        group_path = os.path.join(self.current_path, "locales", self.language, f"{group}.py")
-        targeted_language = self.language
+        # optional per-call language (e.g. "ar"); falls back to the configured one if that locale is missing
+        if language and not os.path.isdir(os.path.join(self.current_path, "locales", language)):
+            language = None
+        use_language = language or self.language
+        group_path = os.path.join(self.current_path, "locales", use_language, f"{group}.py")
+        targeted_language = use_language
         if not os.path.exists(group_path):
             group_path = os.path.join(self.current_path, "locales", self.default_language, f"{group}.py")
             targeted_language = self.default_language
