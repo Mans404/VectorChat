@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     VECTOR_DB_PATH: str
     VECTOR_DB_DISTANCE_METHOD: str = None
     VECTOR_DB_INDEX_THRESHOLD: int = 1000
-    RETRIEVAL_SCORE_THRESHOLD: float = 0.36   # cosine similarity cut-off
+    RETRIEVAL_SCORE_THRESHOLD: float = 0.42   # cosine similarity cut-off
     ARABIC_NORMALIZE: bool = True             # normalize Arabic text before embedding (docs + queries)
     RETRIEVAL_FETCH_K: int = 20               # candidates fetched before filtering
     DEFAULT_LANG: str = "en"
