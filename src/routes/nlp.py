@@ -158,6 +158,7 @@ async def search_index(request: Request, project_id: int, search_request: Search
             project=project,
             text=search_request.text,
             top_k=search_request.top_k,
+            score_threshold=search_request.score_threshold,
         )
     except ValueError as e:
         # Collection not found or other collection-related errors

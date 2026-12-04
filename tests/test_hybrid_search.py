@@ -106,6 +106,30 @@ class HybridSearchTest(unittest.TestCase):
         self.assertGreater(results[1]["lexical_score"], 0)
         self.assertEqual(results[1]["admitted_by"], "lexical")
 
+    def test_score_threshold_argument_overrides_the_setting(self):
+        low = [dense(1, 0.30, CHUNKS[1].chunk_text), dense(2, 0.10, CHUNKS[2].chunk_text)]
+        controller = make_controller(low, hybrid=False)
+        controller.app_settings.RETRIEVAL_SCORE_THRESHOLD = 0.42
+        # default: the configured 0.42 filters both out
+        self.assertIsNone(self.search(controller))
+        # None behaves exactly like the default
+        none = asyncio.run(controller.search_vector_db_collection(
+            project=PROJECT, text="q", top_k=5, score_threshold=None))
+        self.assertIsNone(none)
+        # 0.0 returns the raw results with their true scores
+        raw = asyncio.run(controller.search_vector_db_collection(
+            project=PROJECT, text="q", top_k=5, score_threshold=0.0))
+        self.assertEqual([round(r["score"], 2) for r in raw], [0.30, 0.10])
+
+    def test_search_request_scheme_accepts_optional_score_threshold(self):
+        from routes.schemes.nlp import SearchRequest
+        self.assertIsNone(SearchRequest(text="q").score_threshold)
+        self.assertEqual(SearchRequest(text="q", score_threshold=0.0).score_threshold, 0.0)
+        self.assertEqual(SearchRequest(text="q", score_threshold=0.42).score_threshold, 0.42)
+        for bad in (-0.1, 1.5):
+            with self.assertRaises(ValueError):
+                SearchRequest(text="q", score_threshold=bad)
+
     def test_empty_vector_store_still_means_no_results(self):
         # the vector store returned nothing at all -> no results (nothing to rescue from either)
         controller = make_controller([])

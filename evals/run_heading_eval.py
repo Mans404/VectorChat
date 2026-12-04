@@ -28,6 +28,7 @@ from metrics import (  # noqa: E402
     heading_match,
     heading_rank,
     summarize,
+    sweep_rows,
     threshold_sweep,
 )
 
@@ -54,10 +55,14 @@ def _get(url, body, headers):
         return json.loads(resp.read().decode("utf-8")).get("results") or []
 
 
-def search(base_url, project_id, text, top_k):
-    """One search call. Returns the results list ([] when the API answers 404 = nothing passed the threshold)."""
+def search(base_url, project_id, text, top_k, score_threshold=None):
+    """One search call. Returns the results list ([] when the API answers 404 = nothing passed the threshold).
+    score_threshold=None uses the server's RETRIEVAL_SCORE_THRESHOLD; 0.0 asks for the raw top results."""
     url = f"{base_url.rstrip('/')}/api/v1/nlp/index/search/{project_id}"
-    body = json.dumps({"text": text, "top_k": top_k}).encode("utf-8")
+    payload = {"text": text, "top_k": top_k}
+    if score_threshold is not None:
+        payload["score_threshold"] = score_threshold
+    body = json.dumps(payload).encode("utf-8")
     try:
         return _get(url, body, {"Content-Type": "application/json"})
     except urllib.error.HTTPError as e:
@@ -65,7 +70,7 @@ def search(base_url, project_id, text, top_k):
             return []
         if e.code in (400, 422):
             # some servers/proxies drop a GET body: retry with query parameters
-            q = urllib.parse.urlencode({"text": text, "top_k": top_k})
+            q = urllib.parse.urlencode(payload)
             return _get(f"{url}?{q}", None, None)
         raise
 
@@ -139,6 +144,8 @@ def main():
     ap.add_argument("--notes", default="")
     ap.add_argument("--threshold-note", default="read from src/.env",
                     help="what the app currently uses, printed in the report")
+    ap.add_argument("--no-raw", action="store_true",
+                    help="skip the second (raw score) call per question: halves the cost, but no threshold sweep")
     ap.add_argument("--dry-run", action="store_true", help="validate the dataset only: no network, no cost")
     ap.add_argument("--verify-headings", metavar="FILE",
                     help="re-chunk a local copy of the document and check the expected headings still exist")
@@ -158,11 +165,11 @@ def main():
         verify_headings(items, args.verify_headings)
     if args.dry_run:
         say("Dry run: dataset is valid, nothing was sent. Remove --dry-run to run it "
-            f"(cost: {len(items)} query embeddings, well under 1 cent).")
+            f"(cost: {len(items) * (1 if args.no_raw else 2)} query embeddings, well under 1 cent).")
         flush_report()
         return 0
 
-    rows, details = [], []
+    rows, details, sweep_items = [], [], []
     say(f"\nproject {args.project_id} @ {args.base_url}, top_k={args.top_k}\n")
     for n, it in enumerate(items, start=1):
         results = search(args.base_url, args.project_id, it["question"], args.top_k)
@@ -184,6 +191,20 @@ def main():
             rescued = [float(r.get("lexical_score") or 0.0) for h, r in zip(headings, results)
                        if heading_match(h, expected) and r.get("dense_score") is None]
             hit_lexical = max(rescued) if rescued else None
+        raw_ok, raw_top, raw_hit = False, None, None
+        if not args.no_raw:
+            # same question again with score_threshold=0: true cosine scores whatever the server is set to
+            raw = search(args.base_url, args.project_id, it["question"], args.top_k, score_threshold=0.0)
+            raw_headings = [(r.get("metadata") or {}).get("heading") for r in raw]
+            raw_scores = [similarity(r, any("dense_score" in r for r in raw)) for r in raw]
+            known = [s for s in raw_scores if s is not None]
+            raw_ok = bool(known)
+            raw_top = max(known) if known else None
+            if answerable:
+                match = [s for h, s in zip(raw_headings, raw_scores) if heading_match(h, expected) and s is not None]
+                raw_hit = max(match) if match else None
+        sweep_items.append({"answerable": answerable, "raw_ok": raw_ok, "raw_top": raw_top, "raw_hit": raw_hit,
+                            "lexical_hit": bool(answerable and hit_lexical is not None)})
         rows.append({"answerable": answerable, "rank": rank, "n_results": len(results),
                      "hit_score": hit_score, "top_score": top_score})
         details.append({"n": n, "question": it["question"], "answerable": answerable,
@@ -234,21 +255,30 @@ def main():
             why = "no results above threshold" if d["n_results"] == 0 else "wrong sections returned"
             say(f"  - {d['question']}  [{why}]  expected: {d['expected']}")
 
-    sweep = threshold_sweep(rows)
-    best = best_threshold(sweep)
-    if best:
-        say("\nTHRESHOLD (RETRIEVAL_SCORE_THRESHOLD is " + str(args.threshold_note) + ")")
-        known = [r for r in rows if r["answerable"] and r["hit_score"] is not None]
-        unknown = [r for r in rows if r["answerable"] and r["hit_score"] is None]
-        if known:
+    sweep_in, supported = sweep_rows(sweep_items)
+    say("\nTHRESHOLD (server RETRIEVAL_SCORE_THRESHOLD is " + str(args.threshold_note) + ")")
+    if not supported:
+        why = ("skipped (--no-raw)" if args.no_raw else
+               "at least one raw call returned no scores (is the server running the new score_threshold code?)")
+        say("  No threshold sweep: it needs raw scores, and they are not available: " + why + ".")
+        say("  The results above reflect the server's own threshold only; nothing here suggests a new value.")
+    else:
+        sweep = threshold_sweep(sweep_in)
+        best = best_threshold(sweep)
+        say("  (sweep uses raw scores from a second call with score_threshold=0, so it is valid at every threshold;")
+        say("   the per-question results above are from the server's normal threshold)")
+        known = [r for r in sweep_in if r["answerable"] and r["hit_score"] is not None]
+        unknown = [r for r in sweep_in if r["answerable"] and r["hit_score"] is None]
+        real = [r["hit_score"] for r in known if r["hit_score"] < 90]
+        if real:
             say(f"  right section found in top-{args.top_k}: {len(known)}/{n_ans} "
-                f"(scores {min(r['hit_score'] for r in known):.2f} to {max(r['hit_score'] for r in known):.2f})")
+                f"(cosine {min(real):.2f} to {max(real):.2f})")
         if unknown:
-            say(f"  right section never returned: {len(unknown)} (their score is unknown, so they count as lost "
-                f"at any threshold above the app's current one)")
-        for r in [d for d in details if not d["answerable"]]:
-            top = f"{r['top_score']:.2f}" if r["top_score"] is not None else "no results"
-            say(f"  unanswerable top score: {top}  {r['question']}")
+            say(f"  right section never in the raw top-{args.top_k}: {len(unknown)} (lost at every threshold)")
+        for d, r in zip(items, sweep_in):
+            if not d.get("answerable", True):
+                top = f"{r['top_score']:.2f}" if r["top_score"] is not None else "no results"
+                say(f"  unanswerable raw top score: {top}  {d['question']}")
         say("\n  threshold  hits kept  junk kept  margin   (one row per change)")
         previous = None
         for c in sweep:
@@ -261,8 +291,8 @@ def main():
                 f"{c['junk_kept']:>8}/{c['n_unanswerable']}  {c['margin']:>6.2f}{mark}")
         say(f"\n  suggested RETRIEVAL_SCORE_THRESHOLD = {best['threshold']:.2f} "
             f"(keeps {best['hits_kept']}/{best['n_answerable']} hits, {best['junk_kept']}/{best['n_unanswerable']} junk)")
-        say("  this is measured on this dataset only; a threshold cannot recover a miss whose right chunk "
-            "never ranked, it only stops junk answers")
+        say("  measured on this dataset only; several thresholds can tie, the lowest is suggested. A threshold cannot "
+            "recover a miss whose right chunk never ranked, it only stops junk answers")
 
     flush_report()
 

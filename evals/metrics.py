@@ -104,6 +104,29 @@ def threshold_sweep(rows: List[dict], lo: float = 0.20, hi: float = 0.60, step: 
     return out
 
 
+ALWAYS_KEPT = 99.0   # a hit found by the lexical side has no cosine: no dense threshold can remove it
+
+
+def sweep_rows(items: List[dict]):
+    """Build threshold_sweep input from RAW scores (the server asked with score_threshold=0).
+
+    items: dicts with 'answerable', 'raw_ok' (the raw call returned results carrying a cosine),
+    'raw_top' (best raw cosine of any result), 'raw_hit' (best raw cosine of the right section or None) and
+    'lexical_hit' (the right section was returned by the lexical side in the normal call).
+    Returns (rows, supported). supported is False unless EVERY question has raw scores: if the server ignored
+    score_threshold (old code) or a call failed, the sweep would silently treat missing scores as "nothing
+    passes", which is the bug this replaces.
+    """
+    supported = bool(items) and all(it.get("raw_ok") for it in items)
+    rows = []
+    for it in items:
+        hit = it.get("raw_hit")
+        if hit is None and it.get("lexical_hit"):
+            hit = ALWAYS_KEPT
+        rows.append({"answerable": it["answerable"], "hit_score": hit, "top_score": it.get("raw_top")})
+    return rows, supported
+
+
 def best_threshold(sweep: List[dict]):
     """Candidate with the best (hits kept - junk kept); ties go to the lowest threshold, which keeps more."""
     usable = [c for c in sweep if c["margin"] is not None]

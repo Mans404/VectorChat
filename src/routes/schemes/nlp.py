@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 class PushRequest(BaseModel):
@@ -10,3 +10,5 @@ class PushRequest(BaseModel):
 class SearchRequest(BaseModel):
     text: str
     top_k: Optional[int] = 5
+    # /search only: minimum cosine score to keep. None or absent = use RETRIEVAL_SCORE_THRESHOLD.
+    score_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
