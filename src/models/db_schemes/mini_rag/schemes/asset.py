@@ -13,6 +13,8 @@ class Asset(SqlAlchemyBase):
     asset_size = Column(Integer, nullable=False)
     asset_config = Column(JSONB, nullable=True)
     asset_project_id = Column(Integer, ForeignKey("projects.project_id"), nullable=False)
+    # owner of the uploaded file (the user who uploaded it)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True, index=True)
 
     project = relationship("Project", back_populates = "assets")
     data_chunks = relationship("DataChunk", back_populates="asset")  

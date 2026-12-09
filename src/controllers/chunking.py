@@ -11,6 +11,10 @@ Rules:
   is repeated on every piece. A tiny tail piece is merged into the previous piece or dropped when it is
   already contained in it (overlap).
 - Pieces with almost no text (under MIN_KEEP_CHARS of body) are dropped.
+
+Markdown documents (.md / .markdown) get one extra guarantee on top of the same rules: a fenced code block
+and a table are single blocks, so they are never cut in half and a "#" inside a fence is never read as a
+heading. See chunk_markdown_structured() at the end of this file.
 """
 import re
 from typing import List, Tuple
@@ -202,4 +206,208 @@ def chunk_text_structured(text: str, chunk_size: int = 800, overlap: int = 150) 
             if len(piece) < MIN_KEEP_CHARS:
                 continue
             chunks.append((f"{pre}\n\n{piece}" if pre else piece, heading))
+    return chunks
+
+
+# =====================================================================================================
+# Markdown (.md / .markdown)
+# =====================================================================================================
+#
+# A markdown file is already structured, so the rules above still apply: split on headings, keep the
+# heading path on every chunk, fall back to size-based splitting inside a section. Three things are
+# different, and they are handled here:
+#
+# - A fenced code block (``` or ~~~) is one block. It is never cut, and a "#" line inside it is code, not
+#   a heading. A fence bigger than the chunk size stays whole: a code sample cut in half is worse than a
+#   long chunk.
+# - A table is one block, for the same reason: a table row means nothing on its own.
+# - YAML front matter at the top of the file is metadata, so it is dropped instead of being chunked as if
+#   it were the opening paragraph of the document.
+
+_FENCE_OPEN = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+_TABLE_DELIM = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$")
+_FRONT_MATTER = re.compile(r"\A---[ \t]*\n.*?\n(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.S)
+
+BLOCK_TEXT = "text"
+BLOCK_FENCE = "fence"
+BLOCK_TABLE = "table"
+
+
+def strip_front_matter(text: str) -> str:
+    """Drop a leading YAML front matter block. Only at the very top of the file, and only when it is closed."""
+    return _FRONT_MATTER.sub("", text or "", count=1)
+
+
+def _fence_end(lines: List[str], start: int) -> int:
+    """Index one past the closing fence, or the end of the file when the fence is never closed."""
+    opening = _FENCE_OPEN.match(lines[start])
+    marker = opening.group(1) if opening else "```"
+    char, width = marker[0], len(marker)
+    for j in range(start + 1, len(lines)):
+        stripped = lines[j].strip()
+        if stripped and set(stripped) == {char} and len(stripped) >= width:
+            return j + 1
+    return len(lines)
+
+
+def _is_table_start(lines: List[str], i: int) -> bool:
+    return "|" in lines[i] and i + 1 < len(lines) and bool(_TABLE_DELIM.match(lines[i + 1]))
+
+
+def parse_markdown_sections(text: str) -> List[dict]:
+    """-> [{'path': [titles], 'blocks': [(path, kind, text)]}], front matter and heading lines removed.
+
+    kind is BLOCK_TEXT, BLOCK_FENCE or BLOCK_TABLE: the caller must not split a fence or a table.
+    """
+    body_text = strip_front_matter((text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    lines = body_text.split("\n")
+    sections: List[dict] = []
+    stack: List[Tuple[int, str]] = []
+    blocks: List[Tuple[List[str], str, str]] = []
+    paragraph: List[str] = []
+
+    def flush_paragraph():
+        txt = "\n".join(paragraph).strip()
+        paragraph.clear()
+        if txt:
+            blocks.append(([t for _, t in stack], BLOCK_TEXT, txt))
+
+    def flush_section():
+        flush_paragraph()
+        if blocks:
+            sections.append({"path": [t for _, t in stack], "blocks": list(blocks)})
+        blocks.clear()
+
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+
+        if _FENCE_OPEN.match(line):
+            flush_paragraph()
+            end = _fence_end(lines, i)
+            blocks.append(([t for _, t in stack], BLOCK_FENCE, "\n".join(lines[i:end]).strip("\n")))
+            i = end
+            continue
+
+        if _is_table_start(lines, i):
+            flush_paragraph()
+            end = i + 1
+            while end < len(lines) and lines[end].strip() and "|" in lines[end]:
+                end += 1
+            blocks.append(([t for _, t in stack], BLOCK_TABLE, "\n".join(lines[i:end]).strip("\n")))
+            i = end
+            continue
+
+        heading = _explicit_heading(line)
+        if heading:
+            flush_section()
+            level, title = heading
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, title))
+            i += 1
+            continue
+
+        if not line.strip():
+            flush_paragraph()
+        else:
+            paragraph.append(line)
+        i += 1
+
+    flush_section()
+
+    if DROP_REFERENCE_SECTIONS:
+        sections = [s for s in sections if not any(_is_reference_title(t) for t in s["path"])]
+    return sections
+
+
+def _render_markdown_blocks(blocks: List[Tuple[List[str], str, str]]) -> str:
+    """The blocks of one chunk, each prefixed with the heading path it came from."""
+    parts = []
+    for path, _kind, text in blocks:
+        pre = _prefix(path)
+        parts.append(f"{pre}\n\n{text}" if pre else text)
+    return "\n\n".join(parts)
+
+
+def _merge_tiny_markdown_sections(sections: List[dict], chunk_size: int) -> List[dict]:
+    """Same merge as _merge_tiny_sections: a tiny section joins a sibling when the result still fits."""
+    items = [{"path": s["path"], "blocks": list(s["blocks"])} for s in sections]
+
+    def size(it):
+        return sum(len(t) for _, _, t in it["blocks"])
+
+    def same_parent(a, b):
+        return a["path"][:-1] == b["path"][:-1]
+
+    def fits(a, b):
+        return len(_render_markdown_blocks(a["blocks"] + b["blocks"])) <= chunk_size
+
+    out, i = [], 0
+    while i < len(items):
+        cur = items[i]
+        if size(cur) < MIN_CHUNK_CHARS and i + 1 < len(items):
+            nxt = items[i + 1]
+            if same_parent(cur, nxt) and fits(cur, nxt):
+                items[i + 1] = {"path": cur["path"], "blocks": cur["blocks"] + nxt["blocks"]}
+                i += 1
+                continue
+        if (size(cur) < MIN_CHUNK_CHARS and out and same_parent(out[-1], cur) and fits(out[-1], cur)):
+            out[-1] = {"path": out[-1]["path"], "blocks": out[-1]["blocks"] + cur["blocks"]}
+        else:
+            out.append(cur)
+        i += 1
+    return out
+
+
+def _pack_markdown_blocks(blocks, room: int, overlap: int, heading: str = "") -> List[Tuple[str, bool]]:
+    """Greedy packing -> [(body, contains_code_or_table)]. Fences and tables are never split.
+
+    A block that came from a merged sibling section keeps its own heading path inline, exactly as
+    _render() does for the other formats; the chunk's own heading is not repeated.
+    """
+    pieces: List[Tuple[str, bool]] = []
+    buf = ""
+    has_block = False
+
+    def flush():
+        nonlocal buf, has_block
+        if buf.strip():
+            pieces.append((buf.strip(), has_block))
+        buf, has_block = "", False
+
+    for path, kind, text in blocks:
+        pre = _prefix(path)
+        if pre and pre != heading:
+            text = f"{pre}\n\n{text}"
+        if kind in (BLOCK_FENCE, BLOCK_TABLE):
+            if buf.strip() and len(buf) + len(text) + 2 > room:
+                flush()
+            buf = f"{buf}\n\n{text}" if buf.strip() else text
+            has_block = True
+            if len(buf) >= room:
+                flush()
+            continue
+
+        for piece in _split_body(text, room, overlap) or [text]:
+            if buf.strip() and len(buf) + len(piece) + 2 > room:
+                flush()
+            buf = f"{buf}\n\n{piece}" if buf.strip() else piece
+    flush()
+    return pieces
+
+
+def chunk_markdown_structured(text: str, chunk_size: int = 800, overlap: int = 150) -> List[Tuple[str, str]]:
+    """-> list of (chunk_text, heading_path) for a markdown document. Same contract as chunk_text_structured."""
+    if overlap >= chunk_size:
+        overlap = max(0, chunk_size // 5)
+    sections = parse_markdown_sections((text or "").lstrip("\ufeff"))
+    chunks: List[Tuple[str, str]] = []
+    for item in _merge_tiny_markdown_sections(sections, chunk_size):
+        heading = _prefix(item["path"])
+        room = max(200, chunk_size - len(heading) - 2)
+        for body, has_block in _pack_markdown_blocks(item["blocks"], room, overlap, heading):
+            if not has_block and len(body) < MIN_KEEP_CHARS:
+                continue
+            chunks.append((f"{heading}\n\n{body}" if heading else body, heading))
     return chunks

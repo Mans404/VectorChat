@@ -10,6 +10,7 @@ import aiofiles
 from models import ResponseSignal
 import logging
 from .schemes.data import ProcessRequest
+from .dependencies import ensure_project_access, get_current_user
 from models.ProjectModel import ProjectModel
 from models.ChunkModel import ChunkModel
 from models.AssetModel import AssetModel
@@ -21,6 +22,8 @@ logger = logging.getLogger('uvicorn.error')
 data_router = APIRouter(
     prefix="/api/v1/data",
     tags=["api_v1", "data"],
+    # every route here needs a valid bearer token (login is only a gate: documents are shared)
+    dependencies=[Depends(get_current_user)],
 )
 
 @data_router.post("/upload/{project_id}")
@@ -29,7 +32,13 @@ async def upload_data(
     project_id: int,
     file: UploadFile = File(...),
     app_settings: Settings = Depends(get_settings),
+    current_user=Depends(get_current_user),
 ):
+
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
 
     project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client
@@ -96,7 +105,13 @@ async def upload_data(
     )
 
 @data_router.post("/process/{project_id}")
-async def process_endpoint(request: Request, project_id: int, process_request: ProcessRequest):
+async def process_endpoint(request: Request, project_id: int, process_request: ProcessRequest,
+                           current_user=Depends(get_current_user)):
+
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
 
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size

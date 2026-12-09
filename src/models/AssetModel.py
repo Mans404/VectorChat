@@ -3,7 +3,10 @@ from sqlalchemy import select
 from .BaseDataModel import BaseDataModel
 from .db_schemes import Asset
 from .enums.DataBaseEnum import DataBaseEnum
-from bson import ObjectId
+
+def _as_int_id(value):
+    """Project ids are integer primary keys in Postgres; some callers pass a numeric string."""
+    return int(value) if isinstance(value, str) else value
 
 class AssetModel(BaseDataModel):
 
@@ -26,7 +29,7 @@ class AssetModel(BaseDataModel):
 
     async def get_all_project_assets(self, asset_project_id: str, asset_type: str):
         
-        project_id = ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id
+        project_id = _as_int_id(asset_project_id)
 
         async with self.db_client() as session:
             query = select(Asset).where(
@@ -39,7 +42,7 @@ class AssetModel(BaseDataModel):
 
     async def get_asset_record(self, asset_project_id: str, asset_name: str):
      
-        project_id = ObjectId(asset_project_id) if isinstance(asset_project_id, str) else asset_project_id
+        project_id = _as_int_id(asset_project_id)
 
         async with self.db_client() as session:
             query = select(Asset).where(

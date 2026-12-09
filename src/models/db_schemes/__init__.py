@@ -4,6 +4,6 @@
 # from .data_chunk import RetrievedDocument
 
 
-from models.db_schemes.mini_rag.schemes import DataChunk, Asset, Project, RetrievedDocument
+from models.db_schemes.mini_rag.schemes import DataChunk, Asset, Project, RetrievedDocument, User, RefreshToken, UserProject
 
 

@@ -38,6 +38,13 @@ class ProjectModel(BaseDataModel):
                     return project 
         
 
+    async def get_project(self, project_id: int):
+        """The project row, or None. Unlike get_project_or_create_one this never creates one."""
+        async with self.db_client() as session:
+            query = select(Project).where(Project.project_id == project_id)
+            result = await session.execute(query)
+            return result.scalar_one_or_none()
+
     async def get_all_projects(self, page: int=1, page_size: int=10):
          async with self.db_client() as session:
             async with session.begin():

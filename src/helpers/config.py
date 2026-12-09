@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     DEFAULT_LANG: str = "en"
     PRIMARY_LANG: str = "en"
 
+    # Auth: JWT access tokens. Override JWT_SECRET in src/.env for anything beyond local development.
+    JWT_SECRET: str = "dev-only-change-me"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 20        # access token lifetime
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14  # refresh token lifetime
+
     
     POSTGRES_USERNAME: str
     POSTGRES_PASSWORD : str

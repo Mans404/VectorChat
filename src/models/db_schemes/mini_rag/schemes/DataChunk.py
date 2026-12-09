@@ -19,6 +19,8 @@ class DataChunk(SqlAlchemyBase):
 
     chunk_asset_id = Column(Integer, ForeignKey("assets.asset_id"), nullable=False)
     chunk_project_id = Column(Integer, ForeignKey("projects.project_id"), nullable=False)
+    # owner of the chunk (copied from the asset it came from)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True, index=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

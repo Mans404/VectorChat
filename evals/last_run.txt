@@ -1,0 +1,57 @@
+20 questions (15 answerable, 5 unanswerable) from evals/dataset_project3_heldout.jsonl
+
+project 3 @ http://localhost:8000, top_k=5
+
+ 1. hit@1          ذكاء اصطناعي / التاريخ / جائزتا نوبل 2024 (0.57)
+ 2. hit@1          ذكاء اصطناعي / التاريخ / النظم الخبيرة والشتاء الثاني (0.43)
+ 3. hit@1          ذكاء اصطناعي / أنواع الذكاء الاصطناعي / الذكاء الاصطناعي الفائق (0.56)
+ 4. hit@1          مصر / جغرافيا / الحدود (0.61)
+ 5. hit@1          مصر / التاريخ / العصر البطلمي (0.53)
+ 6. hit@1          مصر / خصائص السكان / الدين (0.44)
+ 7. hit@1          مصر / النقل والمواصلات / النقل الجوي (0.53)
+ 8. hit@2          مصر / الأعياد الوطنية والمناسبات / الأعياد الوطنية (0.52)
+ 9. hit@1          نهر النيل / المسار حتى المصب / في أوغندة (0.61)
+10. hit@1          نهر النيل / روافد النيل / المنابع الأثيوبية / نهر عطبرة (0.61)
+11. hit@1          القاهرة / التاريخ / العصور الوسطى / الفسطاط (0.47)
+12. hit@1          القاهرة / التاريخ / العصر الحديث / عصر الخديوي إسماعيل (0.49)
+13. hit@1          القاهرة / مشاكل المدينة / التلوث (0.63)
+14. hit@1          القاهرة / الجغرافيا والسكان / الموقع (0.53)
+15. hit@1          مصر / الاقتصاد / السياحة / المتاحف (0.67)
+16. empty (ok)     (unanswerable)
+17. empty (ok)     (unanswerable)
+18. empty (ok)     (unanswerable)
+19. empty (ok)     (unanswerable)
+20. empty (ok)     (unanswerable)
+
+SUMMARY (strict heading match)
+  hit@1 0.9333   hit@3 1.0   hit@5 1.0   MRR 0.9667
+  hit@3 counting parent/child sections too: 1.0
+  unanswerable that returned nothing: 1.0
+  answerable that returned nothing (threshold too high?): 0.0
+
+THRESHOLD (server RETRIEVAL_SCORE_THRESHOLD is live 0.42)
+  (sweep uses raw scores from a second call with score_threshold=0, so it is valid at every threshold;
+   the per-question results above are from the server's normal threshold)
+  right section found in top-5: 15/15 (cosine 0.43 to 0.67)
+  unanswerable raw top score: 0.24  ما هي عاصمة كندا؟
+  unanswerable raw top score: 0.40  مين فاز بكأس العالم 2022؟
+  unanswerable raw top score: 0.22  إزاي أصلّح بطارية الموبايل لو بتفضى بسرعة؟
+  unanswerable raw top score: 0.36  كم عدد سكان مدينة نيويورك؟
+  unanswerable raw top score: 0.37  إيه أحسن مطعم كشري في وسط البلد؟
+
+  threshold  hits kept  junk kept  margin   (one row per change)
+       0.20         15/15         5/5    0.00
+       0.24         15/15         4/5    0.20
+       0.26         15/15         3/5    0.40
+       0.36         15/15         2/5    0.60
+       0.38         15/15         1/5    0.80
+       0.42         15/15         0/5    1.00  <== suggested
+       0.44         13/15         0/5    0.87
+       0.48         12/15         0/5    0.80
+       0.50         11/15         0/5    0.73
+       0.54          7/15         0/5    0.47
+       0.56          6/15         0/5    0.40
+       0.58          5/15         0/5    0.33
+
+  suggested RETRIEVAL_SCORE_THRESHOLD = 0.42 (keeps 15/15 hits, 0/5 junk)
+  measured on this dataset only; several thresholds can tie, the lowest is suggested. A threshold cannot recover a miss whose right chunk never ranked, it only stops junk answers

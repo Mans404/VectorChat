@@ -13,11 +13,14 @@ sys.path.insert(0, os.path.dirname(__file__))
 from metrics import first_hit_rank, summarize  # noqa: E402
 
 
-def search(base_url, project_id, text, top_k):
+def search(base_url, project_id, text, top_k, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
         f"{base_url}/api/v1/nlp/index/search/{project_id}",
         data=json.dumps({"text": text, "top_k": top_k}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="GET",
     )
     try:
@@ -43,6 +46,8 @@ def main():
     ap.add_argument("--dataset", default=os.path.join(os.path.dirname(__file__), "dataset.jsonl"))
     ap.add_argument("--top-k", type=int, default=10)
     ap.add_argument("--label", required=True, help="short name of this configuration, e.g. chunk800_k5")
+    ap.add_argument("--token", default=os.environ.get("VECTORCHAT_TOKEN", ""),
+                    help="JWT access token from POST /api/v1/auth/login (or set VECTORCHAT_TOKEN)")
     ap.add_argument("--notes", default="", help="chunk size, overlap, threshold, model...")
     args = ap.parse_args()
 
@@ -50,7 +55,7 @@ def main():
     with open(args.dataset, encoding="utf-8") as f:
         items = [json.loads(l) for l in f if l.strip() and not l.lstrip().startswith("//")]
     for it in items:
-        results = search(args.base_url, args.project_id, it["question"], args.top_k)
+        results = search(args.base_url, args.project_id, it["question"], args.top_k, token=args.token)
         texts = [r.get("text", "") for r in results]
         answerable = bool(it.get("answerable", True))
         rank = first_hit_rank(texts, it.get("gold_keys", [])) if answerable else None

@@ -1,10 +1,15 @@
 from .BaseController import BaseController
 from .ProjectController import ProjectController
 from fastapi import UploadFile
-from models import ResponseSignal
+from models import ResponseSignal, ProcessingEnum
 from typing import Optional
 import re
 import os
+
+# Markdown is accepted by extension as well as by content type. A browser posts text/markdown for a .md
+# file, but curl, Postman and PowerShell post application/octet-stream, and the bytes are plain UTF-8 text
+# either way. FILE_ALLOWED_TYPES still decides every other format.
+MARKDOWN_EXTENSIONS = {ProcessingEnum.MD.value, ProcessingEnum.MARKDOWN.value}
 
 class DataController(BaseController):
     
@@ -12,9 +17,19 @@ class DataController(BaseController):
         super().__init__()
         self.size_scale = 1048576 # convert MB to bytes
 
+    def get_file_extension(self, file: UploadFile) -> str:
+        return os.path.splitext(file.filename or "")[-1].lower()
+
+    def is_file_type_allowed(self, file: UploadFile) -> bool:
+
+        if file.content_type in self.app_settings.FILE_ALLOWED_TYPES:
+            return True
+
+        return self.get_file_extension(file) in MARKDOWN_EXTENSIONS
+
     def validate_uploaded_file(self, file: UploadFile):
 
-        if file.content_type not in self.app_settings.FILE_ALLOWED_TYPES:
+        if not self.is_file_type_allowed(file):
             return False, ResponseSignal.FILE_TYPE_NOT_SUPPORTED.value
 
         if file.size > self.app_settings.FILE_MAX_SIZE * self.size_scale:

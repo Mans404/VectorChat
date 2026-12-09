@@ -1,0 +1,441 @@
+--- /dev/null
++++ b/ui/src/components/Markdown.tsx
+@@ -0,0 +1,87 @@
++import type { CSSProperties, ReactNode } from 'react'
++import ReactMarkdown from 'react-markdown'
++import type { Components } from 'react-markdown'
++import rehypeSanitize from 'rehype-sanitize'
++import remarkGfm from 'remark-gfm'
++
++/**
++ * The answer, rendered as markdown.
++ *
++ * The text comes from a model, so it is treated as untrusted:
++ * - react-markdown parses CommonMark plus the GFM extensions the model actually writes (tables, strikethrough,
++ *   task lists, bare links). Raw HTML is never parsed into elements, and there is no rehype-raw.
++ * - rehype-sanitize runs on the tree first, with its GitHub-flavoured default schema: script/style tags,
++ *   event handlers and javascript: URLs are gone before anything reaches the DOM.
++ * - Every link opens in a new tab with rel="noopener noreferrer".
++ *
++ * Direction is decided per block from that block's own first strong character (dir="auto"), never inherited
++ * from the page: an Arabic answer on the English UI reads right, and a paragraph of English inside an Arabic
++ * answer does too. Code is the exception: it is forced to LTR and isolated, because bidi mirroring rewrites
++ * the order of `a = (b)` and makes the code wrong. A table takes its direction from its own header row, so
++ * an English table inside an Arabic answer keeps its column order.
++ */
++
++function alignStyle(align?: string): CSSProperties | undefined {
++  if (align === 'left' || align === 'right' || align === 'center') {
++    return { textAlign: align as CSSProperties['textAlign'] }
++  }
++  return undefined
++}
++
++function heading(level: 1 | 2 | 3 | 4 | 5 | 6) {
++  const Tag = `h${level}` as const
++  return function Heading({ children }: { children?: ReactNode }) {
++    return <Tag dir="auto">{children}</Tag>
++  }
++}
++
++const components: Components = {
++  a: ({ href, title, children }) => (
++    <a href={href} title={title} target="_blank" rel="noopener noreferrer">
++      {children}
++    </a>
++  ),
++  p: ({ children }) => <p dir="auto">{children}</p>,
++  h1: heading(1),
++  h2: heading(2),
++  h3: heading(3),
++  h4: heading(4),
++  h5: heading(5),
++  h6: heading(6),
++  ul: ({ children }) => <ul dir="auto">{children}</ul>,
++  ol: ({ start, children }) => (
++    <ol dir="auto" start={start}>
++      {children}
++    </ol>
++  ),
++  blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
++  // a fenced block: LTR, isolated, and scrolled inside its own box instead of stretching the card
++  pre: ({ children }) => <pre dir="ltr">{children}</pre>,
++  code: ({ className, children }) => (
++    <code className={className} dir="ltr">
++      {children}
++    </code>
++  ),
++  table: ({ children }) => (
++    <div className="md-table" dir="auto" tabIndex={0}>
++      <table>{children}</table>
++    </div>
++  ),
++  th: ({ align, children }) => <th style={alignStyle(align)}>{children}</th>,
++  td: ({ align, children }) => <td style={alignStyle(align)}>{children}</td>,
++  img: ({ src, alt }) => <img src={src} alt={alt ?? ''} loading="lazy" />,
++}
++
++export default function Markdown({ text }: { text: string }) {
++  return (
++    <div className="md" dir="auto">
++      <ReactMarkdown
++        remarkPlugins={[remarkGfm]}
++        rehypePlugins={[rehypeSanitize]}
++        components={components}
++      >
++        {text}
++      </ReactMarkdown>
++    </div>
++  )
++}
+--- /dev/null
++++ b/ui/src/components/Markdown.test.tsx
+@@ -0,0 +1,84 @@
++import { renderToStaticMarkup } from 'react-dom/server'
++import { describe, expect, it } from 'vitest'
++import Markdown from './Markdown'
++
++const render = (text: string) => renderToStaticMarkup(<Markdown text={text} />)
++
++const ANSWER = [
++  '## الملخص',
++  '',
++  'هذه **إجابة** فيها *تأكيد* وكود مضمّن `add(1, 2)`، ورابط [إلى الموقع](https://example.com).',
++  '',
++  '- العنصر الأول',
++  '- العنصر الثاني',
++  '',
++  '1. الأول',
++  '2. الثاني',
++  '',
++  '| الأمر | الوصف |',
++  '| --- | --- |',
++  '| pip | مدير الحزم |',
++  '',
++  '> ملاحظة مهمة',
++  '',
++  '```python',
++  '# تعليق داخل الكود',
++  'def add(a, b):',
++  '    return a + b',
++  '```',
++].join('\n')
++
++describe('Markdown', () => {
++  it('renders the blocks the model actually writes', () => {
++    const html = render(ANSWER)
++    expect(html).toContain('<h2 dir="auto">الملخص</h2>')
++    expect(html).toContain('<strong>إجابة</strong>')
++    expect(html).toContain('<em>تأكيد</em>')
++    expect(html).toContain('<ul dir="auto">')
++    expect(html).toContain('<ol dir="auto">')
++    expect(html).toContain('<blockquote dir="auto">')
++    expect(html).toContain('<table>')
++    expect(html).toContain('<th>')
++    expect(html).toContain('مدير الحزم')
++  })
++
++  it('keeps a paragraph, and the table wrapper, on automatic direction', () => {
++    const html = render(ANSWER)
++    expect(html).toContain('<p dir="auto">')
++    expect(html).toContain('<div class="md-table" dir="auto" tabindex="0">')
++  })
++
++  it('forces code to LTR so bidi does not reorder it', () => {
++    const html = render(ANSWER)
++    expect(html).toContain('<pre dir="ltr">')
++    expect(html).toContain('<code class="language-python" dir="ltr">')
++    expect(html).toContain('def add(a, b):')
++    // the "#" inside the fence is code, not a heading
++    expect(html).not.toContain('<h1')
++  })
++
++  it('opens links in a new tab without leaking the opener', () => {
++    const html = render('[الموقع](https://example.com)')
++    expect(html).toContain('href="https://example.com"')
++    expect(html).toContain('target="_blank"')
++    expect(html).toContain('rel="noopener noreferrer"')
++  })
++
++  it('never renders raw HTML from the answer', () => {
++    const html = render('<script>alert(1)</script>\n\n<img src=x onerror="alert(2)">\n\nعادي')
++    expect(html).not.toContain('<script')
++    expect(html).not.toContain('onerror')
++    expect(html).not.toContain('<img')
++    expect(html).toContain('عادي')
++  })
++
++  it('strips javascript: URLs', () => {
++    const html = render('[اضغط](javascript:alert(1))')
++    expect(html).not.toContain('javascript:')
++    expect(html).not.toContain('alert(1)')
++  })
++
++  it('renders nothing for an empty answer instead of throwing', () => {
++    expect(render('')).toBe('<div class="md" dir="auto"></div>')
++  })
++})
+--- a/ui/src/pages/WorkspacePage.tsx
++++ b/ui/src/pages/WorkspacePage.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback, useEffect, useState } from 'react'
+ import type { FormEvent } from 'react'
+ import { Alert, Spinner } from '../components/ui'
++import Markdown from '../components/Markdown'
+ import { useSession } from '../auth/session'
+ import { useI18n } from '../i18n/language'
+ import { listProjects } from '../api/admin'
+@@ -226,9 +227,7 @@
+         <div className="answer-head">
+           <span className="chip">{t('workspace.answer')}</span>
+         </div>
+-        <p className="answer-text" dir="auto">
+-          {answer.text}
+-        </p>
++        <Markdown text={answer.text} />
+         <p className="asked">
+           <span className="muted small">{t('workspace.youAsked')}:</span>{' '}
+           <span dir="auto">{answer.question}</span>
+--- a/ui/src/styles.css
++++ b/ui/src/styles.css
+@@ -728,17 +728,182 @@
+   padding-inline: 10px;
+ }
+ 
+-.answer-text {
+-  margin: 0;
++/* ---------------- the answer, as markdown ---------------- */
++
++.md {
+   font-size: 16px;
+   line-height: 1.8;
++  overflow-wrap: anywhere;
+ }
+ 
+-html[dir="rtl"] .answer-text,
++html[dir="rtl"] .md,
+ html[dir="rtl"] .source-text {
+   line-height: 1.95;
+ }
+ 
++.md > :first-child {
++  margin-top: 0;
++}
++
++.md > :last-child {
++  margin-bottom: 0;
++}
++
++.md p {
++  margin: 0 0 12px;
++}
++
++.md h1,
++.md h2,
++.md h3,
++.md h4,
++.md h5,
++.md h6 {
++  margin: 20px 0 8px;
++  line-height: 1.35;
++  letter-spacing: -0.01em;
++}
++
++.md h1 {
++  font-size: 21px;
++}
++
++.md h2 {
++  font-size: 19px;
++}
++
++.md h3 {
++  font-size: 17px;
++}
++
++.md h4,
++.md h5,
++.md h6 {
++  font-size: 15.5px;
++}
++
++.md ul,
++.md ol {
++  margin: 0 0 12px;
++  padding-inline-start: 24px;
++}
++
++.md li {
++  margin: 3px 0;
++}
++
++.md li > p {
++  margin: 0;
++}
++
++.md ul ul,
++.md ul ol,
++.md ol ul,
++.md ol ol {
++  margin: 4px 0 0;
++}
++
++.md li:has(> input[type="checkbox"]) {
++  list-style: none;
++}
++
++.md input[type="checkbox"] {
++  margin-inline-end: 6px;
++}
++
++.md blockquote {
++  margin: 0 0 12px;
++  padding-inline-start: 14px;
++  border-inline-start: 3px solid var(--accent-line);
++  color: var(--ink-2);
++}
++
++.md hr {
++  margin: 18px 0;
++  border: 0;
++  border-top: 1px solid var(--line);
++}
++
++.md a {
++  color: var(--accent-strong);
++  text-underline-offset: 3px;
++}
++
++.md img {
++  max-width: 100%;
++  height: auto;
++  border-radius: 8px;
++}
++
++/* code keeps its own direction: bidi mirroring rewrites the order of `a = (b)` and makes it wrong */
++.md code {
++  direction: ltr;
++  unicode-bidi: isolate;
++  font-family: var(--mono);
++  font-size: 13.5px;
++}
++
++.md :not(pre) > code {
++  padding: 1px 6px;
++  border: 1px solid var(--line);
++  border-radius: 6px;
++  background: var(--surface-2);
++  white-space: break-spaces;
++}
++
++.md pre {
++  margin: 0 0 12px;
++  padding: 12px 14px;
++  overflow-x: auto;
++  border-radius: 10px;
++  background: #1d2226;
++  color: #eaeff2;
++  direction: ltr;
++  text-align: left;
++  unicode-bidi: isolate;
++  line-height: 1.6;
++}
++
++.md pre code {
++  padding: 0;
++  border: 0;
++  background: none;
++  color: inherit;
++  font-size: 13px;
++  white-space: pre;
++}
++
++/* the wrapper scrolls sideways on a narrow screen instead of stretching the card */
++.md .md-table {
++  margin: 0 0 12px;
++  overflow-x: auto;
++  border: 1px solid var(--line);
++  border-radius: 10px;
++}
++
++.md table {
++  width: 100%;
++  border-collapse: collapse;
++  font-size: 14.5px;
++}
++
++.md th,
++.md td {
++  padding: 8px 12px;
++  border-bottom: 1px solid var(--line);
++  text-align: start;
++  vertical-align: top;
++}
++
++.md th {
++  background: var(--surface-2);
++  font-weight: 650;
++}
++
++.md tbody tr:last-child td {
++  border-bottom: 0;
++}
++
+ .asked {
+   margin-top: 14px;
+   padding-top: 11px;
+--- a/ui/package.json
++++ b/ui/package.json
+@@ -12,7 +12,10 @@
+   },
+   "dependencies": {
+     "react": "18.3.1",
+-    "react-dom": "18.3.1"
++    "react-dom": "18.3.1",
++    "react-markdown": "9.1.0",
++    "rehype-sanitize": "6.0.0",
++    "remark-gfm": "4.0.1"
+   },
+   "devDependencies": {
+     "@types/node": "22.10.2",
+--- a/ui/README.md
++++ b/ui/README.md
+@@ -68,7 +68,7 @@
+ 
+ ```powershell
+ npm run typecheck   # tsc --noEmit
+-npm test            # vitest: 11 tests
++npm test            # vitest: 18 tests
+ npm run build       # typecheck + production build into dist/
+ ```
+ 
+@@ -81,6 +81,7 @@
+     api/auth.ts         login, register, logout
+     api/admin.ts        the five admin routes
+     api/nlp.ts          answer, search, index info, /me/projects
++    components/Markdown.tsx  the answer as sanitised markdown, RTL-safe
+     auth/session.tsx    who is signed in, and whether the account is an admin
+     i18n/strings.ts     every Arabic and English string, keyed; `en` is typed against `ar`
+     i18n/language.tsx   language state, <html lang/dir>, the t() helper
+@@ -88,6 +89,21 @@
+     lib/                JWT payload read, error-to-sentence mapping, date formatting
+ ```
+ 
++## The answer is rendered as markdown
++
++`src/components/Markdown.tsx` renders the answer through `react-markdown` + `remark-gfm` (CommonMark and the
++GFM extensions: tables, task lists, bare links) and `rehype-sanitize` with its GitHub default schema. Raw HTML
++is never parsed into elements, `javascript:` URLs are stripped, and every link opens in a new tab with
++`rel="noopener noreferrer"`.
++
++Direction is per block, not per page: headings, paragraphs, lists, quotes and the table wrapper carry
++`dir="auto"`, so an Arabic answer reads RTL on the English UI and an English paragraph inside an Arabic answer
++still reads LTR. Code is the exception: `pre` and `code` are forced to `dir="ltr"` with `unicode-bidi: isolate`,
++because bidi mirroring reorders `a = (b)` and changes what the code says.
++
++The retrieved source passages are still plain text. They are document excerpts, not model output: rendering
++them as markdown would eat their own asterisks, numbered lines and blank lines.
++
+ Notes on behaviour worth knowing:
+ 
+ - The access token lives in `localStorage`, so a reload keeps the session. The refresh token is rotated by the API; the client keeps one refresh in flight at a time, because two refreshes racing on the same token would revoke each other.

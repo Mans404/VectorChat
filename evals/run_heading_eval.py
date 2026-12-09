@@ -55,7 +55,7 @@ def _get(url, body, headers):
         return json.loads(resp.read().decode("utf-8")).get("results") or []
 
 
-def search(base_url, project_id, text, top_k, score_threshold=None):
+def search(base_url, project_id, text, top_k, score_threshold=None, token=None):
     """One search call. Returns the results list ([] when the API answers 404 = nothing passed the threshold).
     score_threshold=None uses the server's RETRIEVAL_SCORE_THRESHOLD; 0.0 asks for the raw top results."""
     url = f"{base_url.rstrip('/')}/api/v1/nlp/index/search/{project_id}"
@@ -63,8 +63,11 @@ def search(base_url, project_id, text, top_k, score_threshold=None):
     if score_threshold is not None:
         payload["score_threshold"] = score_threshold
     body = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
-        return _get(url, body, {"Content-Type": "application/json"})
+        return _get(url, body, headers)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return []
@@ -144,6 +147,8 @@ def main():
     ap.add_argument("--notes", default="")
     ap.add_argument("--threshold-note", default="read from src/.env",
                     help="what the app currently uses, printed in the report")
+    ap.add_argument("--token", default=os.environ.get("VECTORCHAT_TOKEN", ""),
+                    help="JWT access token from POST /api/v1/auth/login (or set VECTORCHAT_TOKEN)")
     ap.add_argument("--no-raw", action="store_true",
                     help="skip the second (raw score) call per question: halves the cost, but no threshold sweep")
     ap.add_argument("--dry-run", action="store_true", help="validate the dataset only: no network, no cost")
@@ -172,7 +177,7 @@ def main():
     rows, details, sweep_items = [], [], []
     say(f"\nproject {args.project_id} @ {args.base_url}, top_k={args.top_k}\n")
     for n, it in enumerate(items, start=1):
-        results = search(args.base_url, args.project_id, it["question"], args.top_k)
+        results = search(args.base_url, args.project_id, it["question"], args.top_k, token=args.token)
         headings = [(r.get("metadata") or {}).get("heading") for r in results]
         hybrid = any("dense_score" in r for r in results)
         scores = [similarity(r, hybrid) for r in results]
@@ -194,7 +199,8 @@ def main():
         raw_ok, raw_top, raw_hit = False, None, None
         if not args.no_raw:
             # same question again with score_threshold=0: true cosine scores whatever the server is set to
-            raw = search(args.base_url, args.project_id, it["question"], args.top_k, score_threshold=0.0)
+            raw = search(args.base_url, args.project_id, it["question"], args.top_k,
+                         score_threshold=0.0, token=args.token)
             raw_headings = [(r.get("metadata") or {}).get("heading") for r in raw]
             raw_scores = [similarity(r, any("dense_score" in r for r in raw)) for r in raw]
             known = [s for s in raw_scores if s is not None]

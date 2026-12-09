@@ -1,6 +1,6 @@
 import json
 
-from fastapi import FastAPI, APIRouter, status, Request
+from fastapi import FastAPI, APIRouter, Depends, status, Request
 from fastapi.responses import JSONResponse
 
 from stores.LLM.templates import template_parser
@@ -10,17 +10,26 @@ from models.ChunkModel import ChunkModel
 from controllers.NLPController import NLPController
 from controllers.lexical import LEXICAL_CACHE
 from models.enums.ResponseEnums import ResponseSignal
+from .dependencies import ensure_project_access, get_current_user
 from tqdm.auto import tqdm
 from utils.arabic import is_arabic_text
 
 nlp_router = APIRouter(
     prefix="/api/v1/nlp",
     tags=["api_v1", "nlp"],
+    # every route here needs a valid bearer token (login is only a gate: documents are shared)
+    dependencies=[Depends(get_current_user)],
 )
 
 
 @nlp_router.post("/index/push/{project_id}")
-async def index_data(request: Request, project_id: int, push_request: PushRequest):
+async def index_data(request: Request, project_id: int, push_request: PushRequest,
+                     current_user=Depends(get_current_user)):
+
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
 
     project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client,
@@ -111,7 +120,14 @@ async def index_data(request: Request, project_id: int, push_request: PushReques
 
 
 @nlp_router.get("/index/info/{project_id}")
-async def get_project_index_info(request: Request, project_id: int):
+async def get_project_index_info(request: Request, project_id: int,
+                                current_user=Depends(get_current_user)):
+
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
+
     project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client,
     )
@@ -133,8 +149,13 @@ async def get_project_index_info(request: Request, project_id: int):
     )
 
 
-@nlp_router.get("/index/search/{project_id}")
-async def search_index(request: Request, project_id: int, search_request: SearchRequest):
+async def _run_search(request: Request, project_id: int, search_request: SearchRequest, current_user):
+    """The search itself. Both routes below call this, so GET and POST cannot drift apart."""
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
+
     project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client,
     )
@@ -205,8 +226,33 @@ async def search_index(request: Request, project_id: int, search_request: Search
     )
 
 
+
+@nlp_router.get("/index/search/{project_id}")
+async def search_index(request: Request, project_id: int, search_request: SearchRequest,
+                       current_user=Depends(get_current_user)):
+    return await _run_search(request, project_id, search_request, current_user)
+
+
+@nlp_router.post("/index/search/{project_id}")
+async def search_index_post(request: Request, project_id: int, search_request: SearchRequest,
+                            current_user=Depends(get_current_user)):
+    """Same body as the GET above.
+
+    The GET takes its arguments as a request body, which a browser cannot send, so the UI needs a POST
+    that means exactly the same thing. The GET is unchanged.
+    """
+    return await _run_search(request, project_id, search_request, current_user)
+
+
 @nlp_router.post("/index/answer/{project_id}")
-async def answer_query(request: Request, project_id: int, search_request: SearchRequest):
+async def answer_query(request: Request, project_id: int, search_request: SearchRequest,
+                       current_user=Depends(get_current_user)):
+
+    # access is per user: a project this caller is not assigned answers exactly like a missing one
+    denied = await ensure_project_access(request, project_id, current_user)
+    if denied is not None:
+        return denied
+
     project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client,
     )
